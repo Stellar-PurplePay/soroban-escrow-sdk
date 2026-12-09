@@ -20,6 +20,14 @@ import {
 } from "./batchPayment";
 import { toStroops, fromStroops } from "./utils/stroopPrecision";
 import { RpcCircuitBreaker } from "./rpcCircuitBreaker";
+import {
+  BuildOptions,
+  EscrowTransactor,
+  PreparedInvocation,
+  SimulateOutcome,
+  SubmitOptions,
+  SubmitOutcome,
+} from "./transactions";
 
 export class EscrowClient {
   public readonly rpcUrl: string;
@@ -49,6 +57,51 @@ export class EscrowClient {
 
   public getCircuitBreaker(): RpcCircuitBreaker | null {
     return this.circuitBreaker;
+  }
+
+  private transactor: EscrowTransactor | null = null;
+
+  /** Lazily created helper that talks to Soroban RPC. */
+  public getTransactor(): EscrowTransactor {
+    if (!this.transactor) {
+      this.transactor = new EscrowTransactor(this.rpcUrl, this.networkPassphrase);
+    }
+    return this.transactor;
+  }
+
+  /**
+   * Simulates a prepared call and decodes its return value. Use it for
+   * read-only methods (no funded account needed) or to dry-run a write.
+   *
+   * @example
+   * const { result } = await client.simulate(client.prepareGetReceiptCounter());
+   */
+  public simulate<T = unknown>(prepared: PreparedInvocation, sourceAddress?: string): Promise<SimulateOutcome<T>> {
+    return this.getTransactor().simulate<T>(prepared, sourceAddress);
+  }
+
+  /**
+   * Turns a prepared call into a ready-to-sign transaction (base64 XDR) with
+   * footprint, auth and resource fees attached.
+   *
+   * @example
+   * const xdr = await client.buildTransaction(client.prepareStartWork(jobId, me), me);
+   * const signed = await client.signWithFreighter(xdr);
+   * const { hash } = await client.submitTransaction(signed);
+   */
+  public buildTransaction(prepared: PreparedInvocation, sourceAddress: string, options?: BuildOptions): Promise<string> {
+    if (!isValidStellarAddress(sourceAddress)) {
+      throw new ValidationError(`Invalid source address: ${sourceAddress}`);
+    }
+    return this.getTransactor().buildTransaction(prepared, sourceAddress, options);
+  }
+
+  /** Submits a signed transaction and waits for the result. */
+  public submitTransaction<T = unknown>(
+    signedXdr: string,
+    options?: SubmitOptions & { method?: string }
+  ): Promise<SubmitOutcome<T>> {
+    return this.getTransactor().submit<T>(signedXdr, options?.method, options);
   }
 
   /**
@@ -136,7 +189,7 @@ export class EscrowClient {
       args: {
         job_id: jobId,
         freelancer: freelancerAddress,
-        deliverable_hash: deliverableHashHex,
+        deliverable_hash: Buffer.from(deliverableHashHex, "hex"),
       },
     };
   }
@@ -168,7 +221,7 @@ export class EscrowClient {
         job_id: jobId,
         freelancer: freelancerAddress,
         milestone_id: milestoneId,
-        deliverable_hash: deliverableHashHex,
+        deliverable_hash: Buffer.from(deliverableHashHex, "hex"),
       },
     };
   }
@@ -420,7 +473,7 @@ export class EscrowClient {
       args: {
         job_id: jobId,
         caller: callerAddress,
-        evidence_hash: evidenceHashHex,
+        evidence_hash: Buffer.from(evidenceHashHex, "hex"),
       },
     };
   }
@@ -732,12 +785,29 @@ export class EscrowClient {
         };
       }
 
+      // Ask the contract itself; previously isPaused was always reported as false.
+      let isPaused = false;
+      let contractError: string | undefined;
+      if (!customFetcher) {
+        try {
+          const sim = await this.getTransactor().simulate<boolean>({
+            contractId: this.contractId,
+            method: "is_paused",
+            args: {},
+          });
+          isPaused = Boolean(sim.result);
+        } catch (err: any) {
+          contractError = err?.message || "Contract did not respond to is_paused";
+        }
+      }
+
       return {
         contractId: this.contractId,
-        isResponsive: true,
-        isPaused: false,
+        isResponsive: contractError === undefined,
+        isPaused,
         rpcLatencyMs: latencyMs,
         latestLedgerSequence: resData?.result?.sequence,
+        ...(contractError ? { error: contractError } : {}),
       };
     } catch (err: any) {
       return {

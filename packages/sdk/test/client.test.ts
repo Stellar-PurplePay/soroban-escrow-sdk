@@ -119,7 +119,7 @@ describe("EscrowClient", () => {
       const validHash = "a".repeat(64);
       const payload = client.prepareSubmitDeliverable("job-1", validFreelancerAddress, validHash);
       expect(payload.method).toBe("submit_deliverable");
-      expect(payload.args.deliverable_hash).toBe(validHash);
+      expect(payload.args.deliverable_hash).toEqual(Buffer.from(validHash, "hex"));
     });
 
     it("should reject invalid deliverable hashes", () => {
@@ -134,7 +134,7 @@ describe("EscrowClient", () => {
       expect(payload.method).toBe("submit_milestone_deliverable");
       expect(payload.args.job_id).toBe("job-1");
       expect(payload.args.milestone_id).toBe(2);
-      expect(payload.args.deliverable_hash).toBe(validHash);
+      expect(payload.args.deliverable_hash).toEqual(Buffer.from(validHash, "hex"));
     });
 
     it("should reject invalid milestoneId in prepareSubmitMilestoneDeliverable", () => {
@@ -263,7 +263,7 @@ describe("EscrowClient", () => {
       );
       expect(payload.method).toBe("submit_dispute_evidence");
       expect(payload.args.caller).toBe(validClientAddress);
-      expect(payload.args.evidence_hash).toBe(validEvidenceHash);
+      expect(payload.args.evidence_hash).toEqual(Buffer.from(validEvidenceHash, "hex"));
 
       expect(() =>
         client.prepareSubmitDisputeEvidence("job-1", validClientAddress, "invalid-hash")

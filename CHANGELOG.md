@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.4.0] - 2026-12-09
+
+### Added
+- `EscrowClient.simulate()`, `buildTransaction()` and `submitTransaction()`, backed by `src/transactions.ts`. Arguments are encoded with the contract spec generated from the wasm (`npm run generate:spec`), so `prepare*` output can now be signed and sent. Before this, nothing in the SDK built a transaction.
+- Contract errors decode to Rust variant names, e.g. `EscrowNotFound (contract error #5)`.
+- Verifiable release workflow (`release.yml`). The testnet contract `CAPFQHLCXCQ7WMUUL23G7ASEGT24BDF2P7HWGH6RI7ORIEAJEBBJJ3OL` is deployed from release v0.4.0 and source-verified on StellarExpert.
+- `npm run smoke:testnet` and a daily workflow that runs it against the deployed contract.
+
+### Fixed
+- Deliverable and evidence hashes were passed as hex strings and encoded as base64 (48 bytes instead of 32). Every submission would have been rejected.
+- `SdkContractRegistry` returned escrow IDs that fail StrKey checksum validation, and listed the XLM token as USDC. It now lists only real deployments and throws for networks without one.
+- `getContractHealth()` always reported `isPaused: false`. It now calls `is_paused`.
+- README and SDK README examples called methods that do not exist (`simulateTransaction`, `estimateCost`, `subscribeEscrowState`).
+
+### Changed
+- `@stellar/stellar-sdk` 12 -> 17.5 (testnet runs protocol 30). Node >= 22.12; CI on Node 22/24.
+
+---
+
 ## [0.3.0] - 2026-11-10
 
 ### Added

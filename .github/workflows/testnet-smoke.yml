@@ -1,0 +1,20 @@
+name: Testnet Smoke Check
+
+# Simulates calls against the deployed escrow contract through the SDK's
+# public API. Read-only; no keys needed.
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci || npm install
+      - run: npm run smoke:testnet -w @stellar-purplepay/escrow-sdk

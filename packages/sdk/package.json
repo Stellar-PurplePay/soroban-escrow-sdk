@@ -1,6 +1,6 @@
 {
   "name": "@stellar-purplepay/escrow-sdk",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "description": "TypeScript SDK for interacting with the Stellar Soroban milestone escrow smart contract",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -10,10 +10,12 @@
   "scripts": {
     "build": "tsc",
     "test": "jest",
-    "lint": "eslint src/ --ext .ts"
+    "lint": "eslint src/ --ext .ts",
+    "generate:spec": "tsx scripts/generate-spec.ts",
+    "smoke:testnet": "tsx scripts/testnet-smoke.ts"
   },
   "dependencies": {
-    "@stellar/stellar-sdk": "^12.3.0"
+    "@stellar/stellar-sdk": "^17.5.0"
   },
   "devDependencies": {
     "@types/jest": "^29.5.14",
@@ -24,6 +26,7 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "ts-jest": "^29.2.5",
+    "tsx": "^4.23.15",
     "typescript": "^5.7.2"
   },
   "keywords": [
@@ -35,5 +38,8 @@
     "milestones"
   ],
   "author": "Stellar PurplePay Community",
-  "license": "MIT"
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12.0"
+  }
 }

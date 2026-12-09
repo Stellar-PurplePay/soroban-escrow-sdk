@@ -1,9 +1,18 @@
 /**
  * Quickstart Example: Soroban Escrow SDK
- * Demonstrates creating a milestone escrow, starting work, and approving release.
+ *
+ * Runs against the verified testnet deployment. It simulates every step, so it
+ * needs no keys and changes nothing on-chain:
+ *
+ *   npx tsx examples/quickstart.ts
+ *
+ * Set QUICKSTART_CLIENT to your own funded testnet account to simulate as you.
+ * To execute for real, sign the XDR from buildTransaction (Freighter, or
+ * `stellar tx sign`) and pass it to client.submitTransaction().
  */
 
-import { EscrowClient, toAtomicUnits } from "../packages/sdk/src";
+import { Keypair } from "@stellar/stellar-sdk";
+import { EscrowClient, SdkContractRegistry, toAtomicUnits } from "../packages/sdk/src";
 
 async function main() {
   console.log("=== Stellar Soroban Escrow SDK Quickstart ===\n");
@@ -11,50 +20,58 @@ async function main() {
   const client = new EscrowClient({
     rpcUrl: "https://soroban-testnet.stellar.org",
     networkPassphrase: "Test SDF Network ; September 2015",
-    contractId: "CA5DEQZ64FKZL7KVWOEKXWJVZJXP4JKEQUAO7GFNYZYQRKI6N5CWEDU3",
+    contractId: SdkContractRegistry.getEscrowContractId("testnet"),
   });
 
-  const clientAddress = "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7";
-  const freelancerAddress = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
-  const arbitratorAddress = "GAPTL2OLC4YDSJJ6MGT3MMBWIYD4GSVKQFU26647IOMBEEXUURNUM32X";
-  const usdcTokenAddress = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
+  // Any funded testnet account works as the client; defaults to the protocol admin.
+  const clientAddress =
+    process.env.QUICKSTART_CLIENT ?? "GBWFZHBYEKF5MR2MHW7JAZX6ZRI2PKKBL6IALEMJSBMU4JMDSIB34KP5";
+  const freelancerAddress = Keypair.random().publicKey();
+  const arbitratorAddress = Keypair.random().publicKey();
 
-  const jobId = "web3-frontend-audit";
-  const budget = toAtomicUnits("500", 7); // 500 USDC
-  const timeoutDeadline = Math.floor(Date.now() / 1000) + (14 * 24 * 3600); // 14 days
+  const health = await client.getContractHealth();
+  console.log(`Contract ${client.contractId}`);
+  console.log(`  responsive: ${health.isResponsive}, paused: ${health.isPaused}\n`);
 
-  // Step 1: Prepare Escrow with Milestones
-  console.log(`1. Preparing Escrow Creation for Job [${jobId}]...`);
-  const createTx = client.prepareCreateEscrow({
+  // Step 1: prepare an escrow with two milestones, funded in XLM
+  const jobId = `quickstart-${Date.now()}`;
+  const create = client.prepareCreateEscrow({
     jobId,
     client: clientAddress,
     freelancer: freelancerAddress,
-    tokenAddress: usdcTokenAddress,
-    amount: budget,
-    timeoutTimestamp: timeoutDeadline,
+    tokenAddress: SdkContractRegistry.getXlmTokenId("testnet"),
+    amount: toAtomicUnits("1", 7),
+    timeoutTimestamp: Math.floor(Date.now() / 1000) + 14 * 24 * 3600,
     arbitratorAddress,
     milestones: [
       { description: "Milestone 1: Security Audit Report", percentage: 50 },
       { description: "Milestone 2: Fix Verification & Retest", percentage: 50 },
     ],
   });
-  console.log("-> Ready to sign and submit:", createTx.method, "with budget", budget.toString());
 
-  // Step 2: Freelancer starts work
-  console.log(`\n2. Freelancer starts work...`);
-  const startTx = client.prepareStartWork(jobId, freelancerAddress);
-  console.log("-> Invocation method:", startTx.method);
+  // Step 2: simulate it against the live contract
+  const sim = await client.simulate(create, clientAddress);
+  console.log(`1. create_escrow simulates OK (min resource fee ${sim.minResourceFee} stroops)`);
 
-  // Step 3: Freelancer submits deliverable proof
-  console.log(`\n3. Submitting cryptographic deliverable hash...`);
-  const sha256Proof = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
-  const deliverableTx = client.prepareSubmitDeliverable(jobId, freelancerAddress, sha256Proof);
-  console.log("-> Deliverable registered:", deliverableTx.args.deliverable_hash);
+  // Step 3: build a ready-to-sign transaction
+  const unsignedXdr = await client.buildTransaction(create, clientAddress);
+  console.log(`2. Built transaction, ${unsignedXdr.length} chars of XDR ready for signing`);
+  // const signed = await client.signWithFreighter(unsignedXdr);
+  // const { hash } = await client.submitTransaction(signed);
 
-  // Step 4: Client approves Milestone 1
-  console.log(`\n4. Client releases Milestone 1...`);
-  const releaseTx = client.prepareReleaseMilestone(jobId, clientAddress, 1);
-  console.log("-> Milestone 1 approved. Contract will transfer funds automatically.");
+  // Step 4: the calls that follow in a real escrow lifecycle
+  const proof = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+  const startWork = client.prepareStartWork(jobId, freelancerAddress);
+  const deliver = client.prepareSubmitDeliverable(jobId, freelancerAddress, proof);
+  const release = client.prepareReleaseMilestone(jobId, clientAddress, 1);
+  console.log(`3. Next steps: ${startWork.method} -> ${deliver.method} -> ${release.method}`);
+
+  // Step 5: reading state needs no account at all
+  const { result: receipts } = await client.simulate(client.prepareGetReceiptCounter());
+  console.log(`4. Settlement receipts issued so far: ${receipts}`);
 }
 
-main().catch(console.error);
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

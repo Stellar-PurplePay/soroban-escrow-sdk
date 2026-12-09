@@ -33,7 +33,7 @@ describe("SDK CI Workflow Validator", () => {
     const sdkJob = parsed.jobs.sdk;
     expect(sdkJob).toBeDefined();
     expect(sdkJob.strategy?.matrix?.["node-version"]).toEqual(
-      expect.arrayContaining([18, 20])
+      expect.arrayContaining([22, 24])
     );
 
     const auditStep = sdkJob.steps.find((s: any) =>

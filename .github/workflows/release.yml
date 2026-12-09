@@ -1,0 +1,26 @@
+name: Build and Release Contract
+
+# Push a tag like v0.4.0 to build the escrow contract in a reproducible
+# environment, publish the .wasm as a GitHub release and attach a build
+# attestation. Deploying that exact artifact lets StellarExpert verify it.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  id-token: write
+  contents: write
+  attestations: write
+
+jobs:
+  release-contract:
+    uses: stellar-expert/soroban-build-workflow/.github/workflows/release.yml@v25.1.0
+    with:
+      release_name: ${{ github.ref_name }}
+      release_description: "Soroban milestone escrow contract ${{ github.ref_name }}"
+      home_domain: "stellarpurplepay.vercel.app"
+      relative_path: '["contracts/escrow"]'
+      package: "soroban-escrow-contract"
+    secrets:
+      release_token: ${{ secrets.GITHUB_TOKEN }}

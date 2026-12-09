@@ -1,6 +1,6 @@
 {
   "name": "@stellar-purplepay/escrow-sdk",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "description": "TypeScript SDK for interacting with the Stellar Soroban milestone escrow smart contract",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

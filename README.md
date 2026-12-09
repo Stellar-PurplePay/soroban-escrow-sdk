@@ -28,15 +28,23 @@ stellar, soroban, escrow, smart-contracts, typescript-sdk, rust, wasm, payments,
 
 ## 🌐 Live Deployed Contract (Stellar Testnet)
 
-| Parameter | Value / Network Details | Verification Link |
+| Parameter | Value | Link |
 | :--- | :--- | :--- |
-| **Contract ID** | `CA5DEQZ64FKZL7KVWOEKXWJVZJXP4JKEQUAO7GFNYZYQRKI6N5CWEDU3` | [Stellar Expert Explorer](https://stellar.expert/explorer/testnet/contract/CA5DEQZ64FKZL7KVWOEKXWJVZJXP4JKEQUAO7GFNYZYQRKI6N5CWEDU3) |
-| **Interactive Console** | Stellar Lab Explorer | [Testnet Stellar Lab](https://lab.stellar.org/r/testnet/contract/CA5DEQZ64FKZL7KVWOEKXWJVZJXP4JKEQUAO7GFNYZYQRKI6N5CWEDU3) |
-| **Deploy Transaction** | `de6c87db71027b42...` | [View Deploy Tx](https://stellar.expert/explorer/testnet/tx/de6c87db71027b429999719f6e0521c84fc8101c8b51e866d1f4c86acc60fff9) |
-| **Init Transaction** | `0b563fe9acf5e6cf...` | [View Init Tx](https://stellar.expert/explorer/testnet/tx/0b563fe9acf5e6cf068190f777f725ddd236efda34dc4369b64b14c4372c57b3) |
-| **Treasury / Admin Key** | `GBWFZHBYEKF5MR2MHW7JAZX6ZRI2PKKBL6IALEMJSBMU4JMDSIB34KP5` | Stellar Account |
-| **Network Passphrase** | `Test SDF Network ; September 2015` | Testnet |
-| **RPC Endpoint** | `https://soroban-testnet.stellar.org` | SDF Public Node |
+| **Contract ID** | `CAPFQHLCXCQ7WMUUL23G7ASEGT24BDF2P7HWGH6RI7ORIEAJEBBJJ3OL` | [StellarExpert](https://stellar.expert/explorer/testnet/contract/CAPFQHLCXCQ7WMUUL23G7ASEGT24BDF2P7HWGH6RI7ORIEAJEBBJJ3OL) |
+| **Source verification** | Verified: built by [release v0.4.0](https://github.com/Stellar-PurplePay/soroban-escrow-sdk/releases/tag/v0.4.0_contracts_escrow_soroban-escrow-contract_cli25.1.0) from commit `605e2fd` | [StellarExpert](https://stellar.expert/explorer/testnet/contract/CAPFQHLCXCQ7WMUUL23G7ASEGT24BDF2P7HWGH6RI7ORIEAJEBBJJ3OL) |
+| **WASM hash** | `adbbfafc217760002e6d41eec0f6fb5085914992caf00b032e36497a8dad09ea` | |
+| **Deploy transaction** | `6b6b1423a7c2dcfd...` | [View](https://stellar.expert/explorer/testnet/tx/6b6b1423a7c2dcfd6d5b7a8816c4c78abb28a1a335bb7330896e9148fd42096d) |
+| **Init transaction** | `3e5dfeefd0570215...` (admin and treasury below, fee 100 bps) | [View](https://stellar.expert/explorer/testnet/tx/3e5dfeefd0570215b74d7464bbe05bcb9d5acfed5ccbad067935549694434d74) |
+| **First escrow via the SDK** | `830d2ac685dcd1cc...` (`create_escrow`, 1 XLM, built with `buildTransaction`) | [View](https://stellar.expert/explorer/testnet/tx/830d2ac685dcd1cca175b0906a3091f6603027cd0d2b7efe0be7bd20140e7f08) |
+| **Treasury / Admin** | `GBWFZHBYEKF5MR2MHW7JAZX6ZRI2PKKBL6IALEMJSBMU4JMDSIB34KP5` | Stellar account |
+| **Network passphrase** | `Test SDF Network ; September 2015` | Testnet |
+| **RPC endpoint** | `https://soroban-testnet.stellar.org` | SDF public node |
+
+The earlier testnet deployment (`CA5DEQZ6...EDU3`) was an early build that exposes only 13 of the contract's functions and cannot be upgraded. Do not use it.
+
+`npm run smoke:testnet -w @stellar-purplepay/escrow-sdk` checks this deployment through the SDK, and CI runs it daily.
+
+The escrow is **not deployed on mainnet**. `SdkContractRegistry.getEscrowContractId("mainnet")` throws rather than return a placeholder.
 
 ---
 
@@ -135,25 +143,25 @@ npm install @stellar-purplepay/escrow-sdk @stellar/stellar-sdk
 
 ### Complete Code Example: Milestone Escrow Lifecycle
 ```typescript
-import { EscrowClient, toAtomicUnits, fromAtomicUnits } from "@stellar-purplepay/escrow-sdk";
+import { EscrowClient, SdkContractRegistry, toAtomicUnits } from "@stellar-purplepay/escrow-sdk";
 
-// 1. Initialize the client
+// 1. Point the client at the verified testnet deployment
 const client = new EscrowClient({
   rpcUrl: "https://soroban-testnet.stellar.org",
   networkPassphrase: "Test SDF Network ; September 2015",
-  contractId: "CA5DEQZ64FKZL7KVWOEKXWJVZJXP4JKEQUAO7GFNYZYQRKI6N5CWEDU3",
+  contractId: SdkContractRegistry.getEscrowContractId("testnet"),
 });
 
-// 2. Prepare an escrow creation payload with 2 milestones
-const futureTimeout = Math.floor(Date.now() / 1000) + 14 * 86400; // 14 days from now
+const clientAddress = "G..."; // the signer (escrow client)
 
-const createPayload = client.prepareCreateEscrow({
+// 2. Prepare an escrow with two milestones, paid in testnet USDC
+const create = client.prepareCreateEscrow({
   jobId: "job-website-redesign-2026",
-  client: "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7",
+  client: clientAddress,
   freelancer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-  tokenAddress: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC", // USDC token contract
-  amount: toAtomicUnits("1500", 7), // Exactly 1,500 USDC (in stroops)
-  timeoutTimestamp: futureTimeout,
+  tokenAddress: SdkContractRegistry.getUsdcTokenId("testnet"),
+  amount: toAtomicUnits("1500", 7),
+  timeoutTimestamp: Math.floor(Date.now() / 1000) + 14 * 86400,
   arbitratorAddress: "GAPTL2OLC4YDSJJ6MGT3MMBWIYD4GSVKQFU26647IOMBEEXUURNUM32X",
   milestones: [
     { description: "Figma UI/UX Mockups", percentage: 40 },
@@ -161,17 +169,20 @@ const createPayload = client.prepareCreateEscrow({
   ],
 });
 
-console.log("Invocation Method:", createPayload.method);
-console.log("Contract Arguments:", createPayload.args);
+// 3. Build (simulate + assemble), sign in Freighter, submit
+const xdr = await client.buildTransaction(create, clientAddress);
+const signed = await client.signWithFreighter(xdr);
+const { hash } = await client.submitTransaction(signed);
 
-// 3. Prepare milestone release payload
-const releasePayload = client.prepareReleaseMilestone({
-  jobId: "job-website-redesign-2026",
-  client: "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7",
-  milestoneIndex: 0,
+// 4. Read the escrow back (simulation only, no signature)
+const { result: escrow } = await client.simulate<any>({
+  contractId: client.contractId,
+  method: "get_escrow",
+  args: { job_id: "job-website-redesign-2026" },
 });
 
-console.log("Release Payload:", releasePayload);
+// 5. Later: release milestone 1 (milestone IDs start at 1)
+const release = client.prepareReleaseMilestone("job-website-redesign-2026", clientAddress, 1);
 ```
 
 ### SEP-0010 Web Authentication Client Example

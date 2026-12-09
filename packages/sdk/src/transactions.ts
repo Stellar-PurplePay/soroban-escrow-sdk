@@ -96,6 +96,24 @@ export function encodeInvocationArgs(prepared: PreparedInvocation): xdr.ScVal[] 
   }
 }
 
+/**
+ * Decodes a contract return value. Functions returning `Result<T, EscrowError>`
+ * decode to an Ok/Err wrapper; this unwraps Ok to `T` (Err already surfaces as
+ * a failed simulation or transaction).
+ */
+export function decodeReturnValue<T = unknown>(method: string, retval: xdr.ScVal): T {
+  const native = escrowSpec.funcResToNative(method, retval) as unknown;
+  if (
+    native !== null &&
+    typeof native === "object" &&
+    typeof (native as { isOk?: unknown }).isOk === "function" &&
+    typeof (native as { unwrap?: unknown }).unwrap === "function"
+  ) {
+    return (native as { unwrap(): T }).unwrap();
+  }
+  return native as T;
+}
+
 /** Builds the unsigned InvokeHostFunction operation for a prepared call. */
 export function buildInvokeOperation(prepared: PreparedInvocation): xdr.Operation {
   return new Contract(prepared.contractId).call(prepared.method, ...encodeInvocationArgs(prepared));
@@ -150,7 +168,7 @@ export class EscrowTransactor {
 
     const retval = sim.result?.retval;
     return {
-      result: (retval ? escrowSpec.funcResToNative(prepared.method, retval) : undefined) as T,
+      result: (retval ? decodeReturnValue<T>(prepared.method, retval) : undefined) as T,
       minResourceFee: sim.minResourceFee,
       latestLedger: sim.latestLedger,
     };
@@ -193,7 +211,7 @@ export class EscrowTransactor {
         return {
           hash: sent.hash,
           ledger: status.ledger,
-          result: (method && retval ? escrowSpec.funcResToNative(method, retval) : undefined) as T | undefined,
+          result: method && retval ? decodeReturnValue<T>(method, retval) : undefined,
         };
       }
       if (status.status === rpc.Api.GetTransactionStatus.FAILED) {

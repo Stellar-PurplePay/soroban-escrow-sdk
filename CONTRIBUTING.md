@@ -9,7 +9,7 @@ Thank you for your interest in contributing to the **Soroban Escrow SDK**! We ar
 ### Prerequisites
 - **Rust & Cargo**: `>= 1.74`
 - **WebAssembly Target**: `wasm32v1-none` (`rustup target add wasm32v1-none`)
-- **Node.js**: `>= 20.x`
+- **Node.js**: `>= 22.12` (required by `@stellar/stellar-sdk` 17)
 - **npm**: `>= 10.x`
 - **Stellar CLI** (optional, for on-chain contract testing): `>= 22.x`
 

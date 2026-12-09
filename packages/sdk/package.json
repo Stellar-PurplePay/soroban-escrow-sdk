@@ -11,7 +11,8 @@
     "build": "tsc",
     "test": "jest",
     "lint": "eslint src/ --ext .ts",
-    "generate:spec": "tsx scripts/generate-spec.ts"
+    "generate:spec": "tsx scripts/generate-spec.ts",
+    "smoke:testnet": "tsx scripts/testnet-smoke.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^17.5.0"

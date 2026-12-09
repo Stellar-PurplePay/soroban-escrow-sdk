@@ -44,62 +44,63 @@ npm install @stellar-purplepay/escrow-sdk @stellar/stellar-sdk
 ### 1. Initializing the Client
 
 ```typescript
-import { EscrowClient, NetworkConfig } from "@stellar-purplepay/escrow-sdk";
+import { EscrowClient, SdkContractRegistry } from "@stellar-purplepay/escrow-sdk";
 
-const network: NetworkConfig = {
+const client = new EscrowClient({
   rpcUrl: "https://soroban-testnet.stellar.org",
   networkPassphrase: "Test SDF Network ; September 2015",
-  contractId: "CA5DEQZ64FKZL7KVWOEKXWJVZJXP4JKEQUAO7GFNYZYQRKI6N5CWEDU3",
-};
-
-const client = new EscrowClient(network);
-```
-
-### 2. Transaction Simulation & Resource Estimation
-
-```typescript
-// Simulate transaction to inspect CPU and resource fee before signing
-const simResponse = await client.simulateTransaction(tx);
-const estimate = client.estimateCost(simResponse);
-
-console.log(`CPU Instructions: ${estimate.cpuInstructions}`);
-console.log(`Memory Usage: ${estimate.memoryBytes} bytes`);
-console.log(`Required Fee: ${estimate.minResourceFeeXlm} XLM`);
-```
-
-### 3. Signing with Freighter Wallet
-
-```typescript
-// Validates user wallet is connected to the matching network
-const signedTxXdr = await client.signWithFreighter(tx.toXDR());
-```
-
-### 4. Quorum Dispute Resolution
-
-```typescript
-// Arbitrator submits vote on disputed escrow
-const voteTx = client.prepareVoteDispute({
-  jobId: "job-101",
-  arbitrator: "GBWFZHBYEKF5MR2MHW7JAZX6ZRI2PKKBL6IALEMJSBMU4JMDSIB34KP5",
-  vote: "FreelancerFavor", // "ClientFavor" | "FreelancerFavor" | "SplitHalf"
+  // Source-verified v0.4.0 deployment on testnet
+  contractId: SdkContractRegistry.getEscrowContractId("testnet"),
 });
 ```
 
-### 5. Reactive State Subscriptions
+### 2. Build, Sign and Submit a Transaction
+
+Every `prepare*` method returns `{ contractId, method, args }`. `buildTransaction` encodes the arguments with the contract's own spec, simulates, and attaches the footprint, auth entries and resource fee. The result is base64 XDR ready for a wallet.
 
 ```typescript
-const stateManager = client.subscribeEscrowState("job-101", {
-  pollIntervalMs: 4000,
-  onUpdate: (state) => {
-    console.log(`Escrow status updated: ${state.status}`);
-  },
-  onError: (err) => {
-    console.error(`Subscription poll error:`, err);
-  },
-});
+const me = "G..."; // the signer's public key
 
-// Unsubscribe when component unmounts
-stateManager.stop();
+const prepared = client.prepareStartWork("job-101", me);
+const unsignedXdr = await client.buildTransaction(prepared, me);
+const signedXdr = await client.signWithFreighter(unsignedXdr);
+const { hash, ledger } = await client.submitTransaction(signedXdr, { method: prepared.method });
+```
+
+Contract errors surface as `SimulationFailedError` with the Rust variant name, for example `EscrowNotFound (contract error #5)`.
+
+### 3. Reading Contract State
+
+Read-only calls are simulated, so no funded account or signature is needed:
+
+```typescript
+const { result: escrow } = await client.simulate<any>({
+  contractId: client.contractId,
+  method: "get_escrow",
+  args: { job_id: "job-101" },
+});
+console.log(escrow.status.tag, escrow.total_amount); // "Created" 10000000n
+
+const { result: receipts } = await client.simulate(client.prepareGetReceiptCounter());
+```
+
+### 4. Resource Estimation
+
+```typescript
+const { minResourceFee } = await client.simulate(prepared, me);
+console.log(`Minimum resource fee: ${minResourceFee} stroops`);
+```
+
+### 5. Quorum Dispute Resolution
+
+```typescript
+// Arbitrator proposes a split of the remaining escrow balance (in stroops)
+const voteTx = client.prepareVoteDispute(
+  "job-101",
+  "GBWFZHBYEKF5MR2MHW7JAZX6ZRI2PKKBL6IALEMJSBMU4JMDSIB34KP5", // arbitrator
+  5_000_000n, // client award
+  5_000_000n  // freelancer award
+);
 ```
 
 ### 6. Submitting Milestone Deliverable Proofs
@@ -275,18 +276,18 @@ const report = cb.getDetailedReport();
 console.log(`Current state: ${report.state}, Total Failures: ${report.totalFailures}, Short-circuited: ${report.totalShortCircuited}`);
 ```
 
-### 18. Property-Based Testing & Mathematical Invariant Verification
+### 18. Invariant Tests
 
-The SDK and smart contracts are verified under property-based fuzzing and rigorous invariant testing:
+These invariants are covered by example-based tests in `contracts/escrow/src/test.rs` and the SDK test suite. Randomised property-based testing is not in place yet; it is tracked in issue #4.
 
 | Invariant Theorem | Verification Scope | Status |
 |---|---|:---:|
-| **Milestone Sum Conservation** | $\sum_{i=1}^{n} M_i \equiv \text{Total}$ across all split permutations | Verified |
-| **Partial Release Conservation** | $\text{Released} + \text{Remaining} \equiv \text{MilestoneAmount}$ | Verified |
-| **Dispute Fund Balance** | $\text{ClientAward} + \text{FreelancerPayout} + \text{Fee} \equiv \text{Remaining}$ | Verified |
-| **Arbitrator Bond Conservation** | $\sum \text{ArbitratorBonds} \equiv \text{ContractTokenBalance}$ | Verified |
-| **Stroop Precision Bijection** | $\text{fromStroops}(\text{toStroops}(x)) \equiv x$ (No IEEE-754 drift) | Verified |
-| **Monotonic Receipt Sequence** | $R_{t+1} > R_t$ strictly monotonic without gaps across all settlements | Verified |
+| **Milestone Sum Conservation** | $\sum_{i=1}^{n} M_i \equiv \text{Total}$ across all split permutations | Tested |
+| **Partial Release Conservation** | $\text{Released} + \text{Remaining} \equiv \text{MilestoneAmount}$ | Tested |
+| **Dispute Fund Balance** | $\text{ClientAward} + \text{FreelancerPayout} + \text{Fee} \equiv \text{Remaining}$ | Tested |
+| **Arbitrator Bond Conservation** | $\sum \text{ArbitratorBonds} \equiv \text{ContractTokenBalance}$ | Tested |
+| **Stroop Precision Bijection** | $\text{fromStroops}(\text{toStroops}(x)) \equiv x$ (No IEEE-754 drift) | Tested |
+| **Monotonic Receipt Sequence** | $R_{t+1} > R_t$ strictly monotonic without gaps across all settlements | Tested |
 
 ---
 

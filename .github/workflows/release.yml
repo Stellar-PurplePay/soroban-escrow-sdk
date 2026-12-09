@@ -20,7 +20,7 @@ jobs:
       release_name: ${{ github.ref_name }}
       release_description: "Soroban milestone escrow contract ${{ github.ref_name }}"
       home_domain: "stellarpurplepay.vercel.app"
-      relative_path: '["contracts/escrow"]'
+      relative_path: "contracts/escrow"
       package: "soroban-escrow-contract"
     secrets:
       release_token: ${{ secrets.GITHUB_TOKEN }}
